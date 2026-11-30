@@ -3,6 +3,20 @@
 @section('title', 'Galeri | ' . ($profile->school_name ?? config('app.name', 'Sekolah')))
 
 @section('content')
+@php
+    $resolveMediaUrl = function (?string $pathOrUrl): ?string {
+        if (blank($pathOrUrl)) {
+            return null;
+        }
+
+        if (\Illuminate\Support\Str::startsWith($pathOrUrl, ['http://', 'https://', '/storage/'])) {
+            return $pathOrUrl;
+        }
+
+        return \Illuminate\Support\Facades\Storage::disk('public')->url(ltrim($pathOrUrl, '/'));
+    };
+@endphp
+
 <div class="portal-page-wrap">
     {{-- Header / Hero Galeri --}}
     <header class="portal-hero">
@@ -34,16 +48,18 @@
         <div class="portal-grid">
             @forelse ($galleries as $gallery)
                 @php
-                    $first = $gallery->GalleryItem->first();
-                    $hasImage = $first && $first->type === 'image' && !empty($first->file_or_url);
-                    $totalItems = $gallery->items_count ?? $gallery->GalleryItem->count();
+                    $itemsCollection = $gallery->GalleryItem ?? collect();
+                    $firstImageItem = $itemsCollection->firstWhere('type', 'image');
+                    $coverUrl = $firstImageItem ? $resolveMediaUrl($firstImageItem->file_or_url) : null;
+                    $hasImage = !empty($coverUrl);
+                    $totalItems = $gallery->gallery_item_count ?? $gallery->items_count ?? $itemsCollection->count();
                 @endphp
 
                 <article class="portal-card">
                     {{-- Sampul Album --}}
                     <a href="{{ route('public.gallery.show', $gallery->slug) }}" class="portal-media-thumb gallery-cover-overlay">
                         @if ($hasImage)
-                            <img src="{{ $first->file_or_url }}" alt="{{ $gallery->title }}" loading="lazy">
+                            <img src="{{ $coverUrl }}" alt="{{ $firstImageItem->caption ?? $gallery->title }}" loading="lazy">
                         @else
                             <div class="portal-media-fallback">
                                 <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">

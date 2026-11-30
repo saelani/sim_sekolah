@@ -1,12 +1,32 @@
 @php
     $profile = $profile ?? \App\Models\SchoolProfile::first();
     $schoolName = $profile->school_name ?? config('app.name', 'Sekolah');
+
+    $resolvePublicMediaUrl = function (?string $pathOrUrl): ?string {
+        if (blank($pathOrUrl)) {
+            return null;
+        }
+
+        if (\Illuminate\Support\Str::startsWith($pathOrUrl, ['http://', 'https://', '/storage/'])) {
+            return $pathOrUrl;
+        }
+
+        return \Illuminate\Support\Facades\Storage::disk('public')->url(ltrim($pathOrUrl, '/'));
+    };
+
     $studentInitials = collect(explode(' ', trim($student->name ?? 'S')))
         ->filter()
         ->take(2)
         ->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))
         ->join('');
-    $hadirCount = $attendances->where('status', 'Hadir')->count();
+
+    $presentTokens = ['hadir', 'h', 'present', 'masuk'];
+    $computedAbsenceCount = ($attendances ?? collect())->filter(function ($row) use ($presentTokens) {
+        $status = strtolower(trim((string) ($row->status ?? '')));
+        return $status !== '' && ! in_array($status, $presentTokens, true);
+    })->count();
+
+    $absenceCount = $attendanceSummary['non_hadir'] ?? $computedAbsenceCount;
     $hasFormFeedback = session()->has('status') || session()->has('error') || $errors->any();
 
     $finalScoresCollection = $finalscores ?? ($finalScore ?? collect());
@@ -14,6 +34,9 @@
     $sumativesCollection = $sumatives ?? ($sumatif ?? collect());
     $examSessionsCollection = $examSessions ?? ($examSesion ?? ($exam_sessions ?? collect()));
     $ekskulScoresCollection = $extrakurikulerscores ?? ($extrakurikulerScores ?? ($extracurricularScores ?? collect()));
+
+    $logoUrl = $resolvePublicMediaUrl($profile?->logo_path ?? null);
+    $studentPhotoUrl = $resolvePublicMediaUrl($student->photo_path ?? null);
 @endphp
 
 <!DOCTYPE html>
@@ -352,8 +375,8 @@
     <nav class="student-navbar">
         <div class="student-navbar-inner">
             <div class="student-brand">
-                @if (!empty($profile?->logo_path))
-                    <img src="{{ asset('storage/' . $profile->logo_path) }}" alt="{{ $schoolName }}" class="student-brand-logo">
+                @if (!empty($logoUrl))
+                    <img src="{{ $logoUrl }}" alt="{{ $schoolName }}" class="student-brand-logo">
                 @else
                     <div class="student-brand-icon">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -407,8 +430,8 @@
             {{-- Kartu Identitas Siswa --}}
             <div class="portal-card dash-profile-card" style="transform: none;">
                 <div class="dash-avatar-ring">
-                    @if (!empty($student->photo_path) && file_exists(storage_path('app/public/' . $student->photo_path)))
-                        <img src="{{ asset('storage/' . $student->photo_path) }}" alt="Foto Profil {{ $student->name }}">
+                    @if (!empty($studentPhotoUrl))
+                        <img src="{{ $studentPhotoUrl }}" alt="Foto Profil {{ $student->name }}">
                     @else
                         <div class="dash-avatar-fallback">{{ $studentInitials ?: 'S' }}</div>
                     @endif
@@ -448,8 +471,8 @@
                         </svg>
                     </div>
                     <div style="min-width: 0;">
-                        <div class="dash-summary-val">{{ $hadirCount }} Hari</div>
-                        <div class="dash-summary-lbl">Kehadiran Tercatat</div>
+                        <div class="dash-summary-val">{{ $absenceCount }} Hari</div>
+                        <div class="dash-summary-lbl">Total Absensi</div>
                     </div>
                 </div>
 
@@ -841,7 +864,7 @@
 
                                             if (!empty($mat->file_path)) {
                                                 $cleanPath = ltrim($mat->file_path, '/');
-                                                $fileUrl = asset('storage/' . $cleanPath);
+                                                $fileUrl = $resolvePublicMediaUrl($cleanPath);
                                                 $fileExt = strtolower((string) pathinfo($cleanPath, PATHINFO_EXTENSION));
                                                 $isImage = in_array($fileExt, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'], true);
                                                 $isPdf = $fileExt === 'pdf';

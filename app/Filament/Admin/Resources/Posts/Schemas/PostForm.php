@@ -3,12 +3,17 @@
 namespace App\Filament\Admin\Resources\Posts\Schemas;
 
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 
 class PostForm
 {
@@ -17,20 +22,21 @@ class PostForm
         return $form
             ->schema([
                 Select::make('category_id')
-                    ->relationship('PostCategory', 'name')
+                    ->relationship('postCategory', 'name')
                     ->required()
                     ->label('Kategori Berita'),
 
-                Select::make('user_id')
-                    ->relationship('User', 'name')
-                    ->required()
-                    ->label('Penulis'),
+                Hidden::make('user_id')
+                    ->default(fn () => Auth::id())
+                    ->required(),
 
                 Grid::make(2)
                     ->schema([
                         TextInput::make('title')
                             ->required()
                             ->maxLength(255)
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Set $set, ?string $state) => $set('slug', Str::slug($state ?? '')))
                             ->label('Judul'),
 
                         TextInput::make('slug')
@@ -52,12 +58,17 @@ class PostForm
 
                 Grid::make(2)
                     ->schema([
-                        TextInput::make('thumbnail_path')
-                            ->label('Path Thumbnail (storage)')
-                            ->helperText('Contoh: posts/thumb-post-1.png'),
+                        FileUpload::make('thumbnail_path')
+                            ->label('Upload Thumbnail')
+                            ->image()
+                            ->disk('public')
+                            ->directory('posts')
+                            ->imageEditor()
+                            ->maxSize(5120),
 
                         Toggle::make('is_published')
-                            ->label('Publikasi'),
+                            ->label('Publikasi')
+                            ->default(true),
                     ]),
 
                 DatePicker::make('published_at')

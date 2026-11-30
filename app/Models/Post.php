@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 class Post extends Model
 {
@@ -10,7 +11,9 @@ class Post extends Model
      * The table associated with the model.
      */
     protected $table = 'web_posts';
+
     public $timestamps = true;
+
     protected $fillable = [
         'category_id',
         'user_id',
@@ -24,12 +27,22 @@ class Post extends Model
         'published_at',
     ];
 
-    public function PostCategory()
+    protected static function booted(): void
     {
-        return $this->belongsTo(PostCategory::class);
+        static::creating(function (Post $post): void {
+            if (blank($post->user_id) && Auth::check()) {
+                $post->user_id = Auth::id();
+            }
+        });
     }
-    public function User()
+
+    public function postCategory()
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(PostCategory::class, 'category_id');
+    }
+
+    public function user()
+    {
+        return $this->belongsTo(User::class, 'user_id');
     }
 }

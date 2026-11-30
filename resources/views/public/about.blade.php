@@ -3,13 +3,34 @@
 @section('title', 'Tentang Kami | ' . ($profile->school_name ?? config('app.name', 'Sekolah')))
 
 @section('content')
+@php
+    $renderRichOrText = function (?string $value, string $fallback = '-'): string {
+        if (blank($value)) {
+            return e($fallback);
+        }
+
+        if ($value !== strip_tags($value)) {
+            return $value;
+        }
+
+        return nl2br(e($value));
+    };
+
+    $logoUrl = null;
+    if (filled($profile?->logo_path)) {
+        $logoUrl = \Illuminate\Support\Str::startsWith($profile->logo_path, ['http://', 'https://', '/storage/'])
+            ? $profile->logo_path
+            : \Illuminate\Support\Facades\Storage::disk('public')->url(ltrim($profile->logo_path, '/'));
+    }
+@endphp
+
 <div class="portal-page-wrap">
     {{-- ================= HERO BANNER ================= --}}
     <header class="portal-hero portal-hero--center about-hero-extended">
         <div class="portal-hero-inner">
-            @if ($profile?->logo_path)
+            @if (!empty($logoUrl))
                 <div class="about-logo-ring">
-                    <img src="{{ asset('storage/' . $profile->logo_path) }}" alt="{{ $profile->school_name }}">
+                    <img src="{{ $logoUrl }}" alt="{{ $profile->school_name }}">
                 </div>
             @endif
 
@@ -86,7 +107,7 @@
                         </div>
                         <h2>Visi</h2>
                     </div>
-                    <p>{{ $profile->vision ?? 'Mewujudkan pendidikan yang berkualitas dan merata.' }}</p>
+                    <div>{!! $renderRichOrText($profile->vision ?? null, 'Mewujudkan pendidikan yang berkualitas dan merata.') !!}</div>
                 </div>
 
                 <div class="portal-card home-vm-card misi">
@@ -98,13 +119,13 @@
                         </div>
                         <h2>Misi</h2>
                     </div>
-                    <p style="white-space: pre-line;">{{ $profile->mission ?? 'Meningkatkan mutu pendidikan melalui proses pembelajaran yang inovatif.' }}</p>
+                    <div>{!! $renderRichOrText($profile->mission ?? null, 'Meningkatkan mutu pendidikan melalui proses pembelajaran yang inovatif.') !!}</div>
                 </div>
             </div>
         </section>
 
         {{-- ================= SEJARAH SINGKAT ================= --}}
-        <section class="portal-section">
+        <!-- <section class="portal-section">
             <div class="portal-card about-history-card">
                 <div class="about-history-header">
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--portal-navy)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -112,9 +133,11 @@
                     </svg>
                     <h2>Sejarah Singkat</h2>
                 </div>
-                <p class="about-history-text">{{ $profile->history ?? $profile->vision ?? 'Informasi sejarah singkat sekolah belum tersedia.' }}</p>
+                <div class="about-history-text">
+                    {!! $renderRichOrText($profile->history ?? $profile->vision ?? null, 'Informasi sejarah singkat sekolah belum tersedia.') !!}
+                </div>
             </div>
-        </section>
+        </section> -->
 
         {{-- ================= KONTAK & LOKASI ================= --}}
         <section class="portal-section">
@@ -134,7 +157,7 @@
                     </div>
                     <div>
                         <div class="home-info-label">Alamat</div>
-                        <div class="about-contact-value" style="white-space: pre-line;">{{ $profile->address ?? '-' }}</div>
+                        <div class="about-contact-value">{!! $renderRichOrText($profile->address ?? null, '-') !!}</div>
                     </div>
                 </div>
 

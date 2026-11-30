@@ -3,6 +3,20 @@
 @section('title', 'Berita & Artikel | ' . ($profile->school_name ?? config('app.name', 'Sekolah')))
 
 @section('content')
+@php
+    $resolveMediaUrl = function (?string $pathOrUrl): ?string {
+        if (blank($pathOrUrl)) {
+            return null;
+        }
+
+        if (\Illuminate\Support\Str::startsWith($pathOrUrl, ['http://', 'https://', '/storage/'])) {
+            return $pathOrUrl;
+        }
+
+        return \Illuminate\Support\Facades\Storage::disk('public')->url(ltrim($pathOrUrl, '/'));
+    };
+@endphp
+
 <div class="portal-page-wrap">
     {{-- Header / Hero Berita --}}
     <header class="portal-hero">
@@ -35,7 +49,7 @@
                         aria-label="Cari berita"
                     >
                     @if (filled(request('q')))
-                        <a href="{{ route('public.news') }}" class="news-search-clear" title="Hapus pencarian">&times;</a>
+                        <a href="{{ route('public.news') }}" class="news-search-clear" title="Hapus pencarian">×</a>
                     @endif
                     <button type="submit" class="news-search-btn">Cari</button>
                 </div>
@@ -62,14 +76,22 @@
 
         <div class="portal-grid">
             @forelse ($posts as $post)
+                @php
+                    $categoryName = $post->PostCategory->name ?? $post->category->name ?? null;
+                    $authorName = $post->User->name ?? $post->author->name ?? 'Admin';
+                    $viewsCount = $post->views_count ?? $post->views ?? 0;
+                    $rawThumb = $post->thumbnail_path ?? $post->thumbnail ?? null;
+                    $thumbnailUrl = $resolveMediaUrl($rawThumb);
+                @endphp
+
                 <article class="portal-card">
                     <a href="{{ route('public.news.show', $post->slug) }}" class="portal-media-thumb">
-                        @if ($post->category)
-                            <span class="home-media-badge">{{ $post->category->name }}</span>
+                        @if ($categoryName)
+                            <span class="home-media-badge">{{ $categoryName }}</span>
                         @endif
 
-                        @if (!empty($post->thumbnail))
-                            <img src="{{ $post->thumbnail }}" alt="{{ $post->title }}" loading="lazy">
+                        @if (!empty($thumbnailUrl))
+                            <img src="{{ $thumbnailUrl }}" alt="{{ $post->title }}" loading="lazy">
                         @else
                             <div class="portal-media-fallback">
                                 <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -104,7 +126,7 @@
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
                                 </svg>
-                                <span class="news-meta-author">{{ $post->author->name ?? 'Admin' }}</span>
+                                <span class="news-meta-author">{{ $authorName }}</span>
                             </span>
 
                             <span class="news-meta-item" title="Tanggal Terbit">
@@ -119,7 +141,7 @@
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
                             </svg>
-                            <span>{{ number_format($post->views ?? 0) }}</span>
+                            <span>{{ number_format($viewsCount) }}</span>
                         </span>
                     </footer>
                 </article>

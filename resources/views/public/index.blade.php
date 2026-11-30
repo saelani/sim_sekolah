@@ -752,13 +752,27 @@
 @endsection
 
 @section('content')
+@php
+    $resolveMediaUrl = function (?string $pathOrUrl): ?string {
+        if (blank($pathOrUrl)) {
+            return null;
+        }
+
+        if (\Illuminate\Support\Str::startsWith($pathOrUrl, ['http://', 'https://', '/storage/'])) {
+            return $pathOrUrl;
+        }
+
+        return \Illuminate\Support\Facades\Storage::disk('public')->url(ltrim($pathOrUrl, '/'));
+    };
+@endphp
+
 <div class="home-page-wrap">
     {{-- ================= HERO BANNER ================= --}}
     <section class="home-hero">
         <div class="home-hero-inner">
             <div class="home-logo-ring">
                 @if ($profile?->logo_path)
-                    <img src="{{ asset('storage/' . $profile->logo_path) }}" alt="{{ $profile->school_name }}">
+                    <img src="{{ $resolveMediaUrl($profile->logo_path) }}" alt="{{ $profile->school_name }}">
                 @else
                     <div class="home-logo-fallback">
                         <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -976,14 +990,19 @@
 
         <div class="home-media-grid">
             @forelse ($latestNews as $post)
+                @php
+                    $categoryName = $post->PostCategory->name ?? $post->category->name ?? null;
+                    $thumbUrl = $resolveMediaUrl($post->thumbnail_path ?? $post->thumbnail ?? null);
+                @endphp
+
                 <article class="home-media-card">
                     <a href="{{ route('public.news.show', $post->slug) }}" class="home-media-thumb">
-                        @if ($post->category)
-                            <span class="home-media-badge">{{ $post->category->name }}</span>
+                        @if ($categoryName)
+                            <span class="home-media-badge">{{ $categoryName }}</span>
                         @endif
 
-                        @if (!empty($post->thumbnail))
-                            <img src="{{ $post->thumbnail }}" alt="{{ $post->title }}" loading="lazy">
+                        @if (!empty($thumbUrl))
+                            <img src="{{ $thumbUrl }}" alt="{{ $post->title }}" loading="lazy">
                         @else
                             <div class="home-media-fallback">
                                 <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>
@@ -1026,15 +1045,17 @@
         <div class="home-media-grid">
             @forelse ($latestGalleries as $g)
                 @php
-                    $firstItem = $g->GalleryItem->first();
-                    $hasImage = $firstItem && $firstItem->type === 'image' && !empty($firstItem->file_or_url);
-                    $photoCount = $g->items_count ?? $g->GalleryItem->count();
+                    $itemsCollection = $g->GalleryItem ?? collect();
+                    $coverItem = $itemsCollection->firstWhere('type', 'image');
+                    $coverUrl = $coverItem ? $resolveMediaUrl($coverItem->file_or_url) : null;
+                    $hasImage = !empty($coverUrl);
+                    $photoCount = $g->gallery_item_count ?? $g->items_count ?? $itemsCollection->count();
                 @endphp
 
                 <article class="home-media-card">
                     <a href="{{ route('public.gallery.show', $g->slug) }}" class="home-media-thumb">
                         @if ($hasImage)
-                            <img src="{{ $firstItem->file_or_url }}" alt="{{ $g->title }}" loading="lazy">
+                            <img src="{{ $coverUrl }}" alt="{{ $coverItem->caption ?? $g->title }}" loading="lazy">
                         @else
                             <div class="home-media-fallback">
                                 <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
@@ -1087,12 +1108,13 @@
                         !empty($t->nip) ? 'NIP. ' . $t->nip : null,
                         !empty($t->nuptk) ? 'NUPTK. ' . $t->nuptk : null,
                     ]);
+                    $teacherPhotoUrl = $resolveMediaUrl($t->photo_path ?? null);
                 @endphp
 
                 <div class="home-teacher-card">
                     <div class="home-teacher-top">
-                        @if (!empty($t->photo_path))
-                            <img src="{{ asset('storage/' . $t->photo_path) }}" alt="{{ $t->name }}" class="home-teacher-avatar" loading="lazy">
+                        @if (!empty($teacherPhotoUrl))
+                            <img src="{{ $teacherPhotoUrl }}" alt="{{ $t->name }}" class="home-teacher-avatar" loading="lazy">
                         @else
                             <div class="home-teacher-avatar-fallback">{{ $initials ?: 'G' }}</div>
                         @endif
@@ -1153,39 +1175,5 @@
             @endforelse
         </div>
     </section>
-
-    {{-- ================= MATA PELAJARAN ================= --}}
-    <!-- <section class="home-container home-section">
-        <div class="home-section-head">
-            <div>
-                <span class="home-section-kicker">Kurikulum</span>
-                <h2 class="home-section-title">Mata Pelajaran</h2>
-                <p class="home-section-sub">Struktur mata pelajaran yang diajarkan di sekolah.</p>
-            </div>
-            <a href="{{ route('public.subjects') }}" class="home-section-link">
-                <span>Semua Mapel</span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-            </a>
-        </div>
-
-        <div class="home-compact-grid">
-            @forelse ($subjects as $s)
-                <div class="home-subject-card">
-                    <div class="home-subject-code">{{ $s->code ?: 'MP' }}</div>
-                    <div>
-                        <div class="home-subject-name">{{ $s->name ?? '-' }}</div>
-                        <div class="home-subject-cat">
-                            Kode: {{ $s->code ?? '-' }}
-                            @if (!empty($s->category))
-                                · {{ ucfirst($s->category) }}
-                            @endif
-                        </div>
-                    </div>
-                </div>
-            @empty
-                <div class="home-empty-box">Belum ada data mata pelajaran.</div>
-            @endforelse
-        </div>
-    </section> -->
 </div>
 @endsection

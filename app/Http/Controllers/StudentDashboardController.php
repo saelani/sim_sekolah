@@ -38,15 +38,62 @@ class StudentDashboardController extends Controller
             return redirect('/admin/login')->with('error', 'Anda tidak berhak mengakses halaman ini.');
         }
 
+        // Ambil ID enrollment siswa (mendukung relasi model atau query langsung)
+        $enrollmentIds = collect();
+        if (method_exists($student, 'enrollments')) {
+            $enrollmentIds = $enrollmentIds->merge($student->enrollments()->pluck('id'));
+        }
+        if (class_exists(\App\Models\Enrollment::class)) {
+            $enrollmentModel = new \App\Models\Enrollment();
+            $enrollmentTable = $enrollmentModel->getTable();
+            if (Schema::hasColumn($enrollmentTable, 'student_id')) {
+                $queryIds = \App\Models\Enrollment::where('student_id', $student->id)->pluck('id');
+                $enrollmentIds = $enrollmentIds->merge($queryIds);
+            }
+        }
+        $enrollmentIds = $enrollmentIds->filter()->unique()->values();
+
         $savings = \App\Models\StudentSavings::where('student_id', $student->id)
             ->orderBy('date', 'desc')
             ->get();
 
         $totalSavings = $savings->sum('amount');
 
-        $attendances = \App\Models\StudentAttendance::where('student_id', $student->id)
+        // Kehadiran siswa (mendukung student_id dan/atau enrollment_id)
+        $attendanceModel = new \App\Models\StudentAttendance();
+        $attendanceTable = $attendanceModel->getTable();
+        $attendanceQuery = \App\Models\StudentAttendance::query();
+
+        $hasAttStudentCol = Schema::hasColumn($attendanceTable, 'student_id');
+        $hasAttEnrollCol  = Schema::hasColumn($attendanceTable, 'enrollment_id');
+
+        if ($hasAttStudentCol && $hasAttEnrollCol && $enrollmentIds->isNotEmpty()) {
+            $attendanceQuery->where(function ($q) use ($student, $enrollmentIds) {
+                $q->where('student_id', $student->id)
+                    ->orWhereIn('enrollment_id', $enrollmentIds);
+            });
+        } elseif ($hasAttStudentCol) {
+            $attendanceQuery->where('student_id', $student->id);
+        } elseif ($hasAttEnrollCol && $enrollmentIds->isNotEmpty()) {
+            $attendanceQuery->whereIn('enrollment_id', $enrollmentIds);
+        }
+
+        $attendances = $attendanceQuery
             ->orderBy('date', 'desc')
+            ->orderByDesc('id')
             ->get();
+
+        $normalizedStatuses = $attendances->map(fn ($row) => strtolower(trim((string) ($row->status ?? ''))));
+        $presentTokens = ['hadir', 'h', 'present', 'masuk'];
+
+        $attendanceSummary = [
+            'total'     => $attendances->count(),
+            'non_hadir' => $normalizedStatuses->filter(fn ($s) => $s !== '' && ! in_array($s, $presentTokens, true))->count(),
+            'hadir'     => $normalizedStatuses->filter(fn ($s) => in_array($s, $presentTokens, true))->count(),
+            'sakit'     => $normalizedStatuses->filter(fn ($s) => in_array($s, ['sakit', 's', 'sick'], true))->count(),
+            'izin'      => $normalizedStatuses->filter(fn ($s) => in_array($s, ['izin', 'i', 'permission'], true))->count(),
+            'alfa'      => $normalizedStatuses->filter(fn ($s) => in_array($s, ['alfa', 'alpha', 'alpa', 'a', 'absent'], true))->count(),
+        ];
 
         $schedules = \App\Models\Schedule::where('class_id', $student->class_id)
             ->orderByRaw("FIELD(day_name, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu')")
@@ -69,21 +116,6 @@ class StudentDashboardController extends Controller
             ->where('is_active', 1)
             ->orderBy('created_at', 'desc')
             ->get();
-
-        // Ambil ID enrollment siswa (mendukung relasi model atau query langsung)
-        $enrollmentIds = collect();
-        if (method_exists($student, 'enrollments')) {
-            $enrollmentIds = $enrollmentIds->merge($student->enrollments()->pluck('id'));
-        }
-        if (class_exists(\App\Models\Enrollment::class)) {
-            $enrollmentModel = new \App\Models\Enrollment();
-            $enrollmentTable = $enrollmentModel->getTable();
-            if (Schema::hasColumn($enrollmentTable, 'student_id')) {
-                $queryIds = \App\Models\Enrollment::where('student_id', $student->id)->pluck('id');
-                $enrollmentIds = $enrollmentIds->merge($queryIds);
-            }
-        }
-        $enrollmentIds = $enrollmentIds->filter()->unique()->values();
 
         // 1. Nilai Formatif (mendukung enrollment_id dan/atau student_id jika kolom tersedia)
         $formatives = collect();
@@ -119,11 +151,11 @@ class StudentDashboardController extends Controller
             });
             $formatives = $formatifQuery->orderByDesc('id')->get();
         } elseif ($hasEnrollmentCol && $enrollmentIds->isNotEmpty()) {
-            $formatives = $formatifQuery->whereIn('enrollment_id', $enrollmentIds)
+            $formatifQuery->whereIn('enrollment_id', $enrollmentIds)
                 ->orderByDesc('id')
                 ->get();
         } elseif ($hasStudentCol) {
-            $formatives = $formatifQuery->where('student_id', $student->id)
+            $formatifQuery->where('student_id', $student->id)
                 ->orderByDesc('id')
                 ->get();
         }
@@ -209,6 +241,7 @@ class StudentDashboardController extends Controller
             'savings',
             'totalSavings',
             'attendances',
+            'attendanceSummary',
             'classes',
             'schedules',
             'exams',

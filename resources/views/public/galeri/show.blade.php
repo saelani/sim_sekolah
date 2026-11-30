@@ -197,6 +197,18 @@
 @section('content')
 @php
     $totalItems = $items instanceof \Illuminate\Pagination\AbstractPaginator ? $items->total() : $items->count();
+
+    $resolveMediaUrl = function (?string $pathOrUrl): ?string {
+        if (blank($pathOrUrl)) {
+            return null;
+        }
+
+        if (\Illuminate\Support\Str::startsWith($pathOrUrl, ['http://', 'https://'])) {
+            return $pathOrUrl;
+        }
+
+        return \Illuminate\Support\Facades\Storage::disk('public')->url(ltrim($pathOrUrl, '/'));
+    };
 @endphp
 
 <div class="portal-page-wrap">
@@ -241,17 +253,21 @@
     <section class="portal-container portal-section">
         <div class="portal-grid portal-grid--compact">
             @forelse ($items as $item)
+                @php
+                    $mediaUrl = $resolveMediaUrl($item->file_or_url);
+                @endphp
+
                 <article class="portal-card">
-                    @if ($item->type === 'image' && !empty($item->file_or_url))
+                    @if ($item->type === 'image' && !empty($mediaUrl))
                         <a
-                            href="{{ $item->file_or_url }}"
+                            href="{{ $mediaUrl }}"
                             target="_blank"
                             rel="noopener noreferrer"
                             class="gallery-detail-thumb js-lightbox-trigger"
-                            data-src="{{ $item->file_or_url }}"
+                            data-src="{{ $mediaUrl }}"
                             data-caption="{{ $item->caption ?? $gallery->title }}"
                         >
-                            <img src="{{ $item->file_or_url }}" alt="{{ $item->caption ?? $gallery->title }}" loading="lazy">
+                            <img src="{{ $mediaUrl }}" alt="{{ $item->caption ?? $gallery->title }}" loading="lazy">
                             <div class="gallery-zoom-hint">
                                 <span class="gallery-zoom-badge">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -262,14 +278,14 @@
                             </div>
                         </a>
                     @else
-                        <a href="{{ $item->file_or_url }}" target="_blank" rel="noopener noreferrer" class="gallery-detail-thumb" style="text-decoration: none;">
+                        <a href="{{ $mediaUrl ?? '#' }}" target="_blank" rel="noopener noreferrer" class="gallery-detail-thumb" style="text-decoration: none;">
                             <div class="gallery-file-box">
                                 <div class="gallery-file-icon">
                                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                         <polygon points="5 3 19 12 5 21 5 3"/>
                                     </svg>
                                 </div>
-                                <span class="gallery-file-label">Tautan Video / File</span>
+                                <span class="gallery-file-label">Tautan Video</span>
                                 <span class="gallery-file-sub">Klik untuk membuka di tab baru</span>
                             </div>
                         </a>
@@ -305,11 +321,11 @@
 
 {{-- Lightbox Preview Foto --}}
 <div class="gallery-lightbox" id="galleryLightbox" role="dialog" aria-modal="true" aria-label="Pratinjau Foto">
-    <button type="button" class="gallery-lightbox-close" id="lightboxClose" title="Tutup (Esc)">&times;</button>
+    <button type="button" class="gallery-lightbox-close" id="lightboxClose" title="Tutup (Esc)">×</button>
     <img src="" alt="" class="gallery-lightbox-img" id="lightboxImg">
     <div class="gallery-lightbox-bar">
         <span id="lightboxCaption"></span>
-        <a href="#" target="_blank" rel="noopener noreferrer" class="gallery-lightbox-raw" id="lightboxRawLink">Buka Ukuran Asli &nearr;</a>
+        <a href="#" target="_blank" rel="noopener noreferrer" class="gallery-lightbox-raw" id="lightboxRawLink">Buka Ukuran Asli ↗</a>
     </div>
 </div>
 

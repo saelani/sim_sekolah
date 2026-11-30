@@ -172,7 +172,17 @@
 
 @section('content')
 @php
-    $categoryName = $post->category->name ?? $post->PostCategory->name ?? null;
+    $categoryName = $post->PostCategory->name ?? $post->category->name ?? null;
+    $authorName = $post->User->name ?? $post->author->name ?? 'Admin';
+    $viewsCount = $post->views_count ?? $post->views ?? 0;
+
+    $rawThumb = $post->thumbnail_path ?? $post->thumbnail ?? null;
+    $thumbnailUrl = null;
+    if (filled($rawThumb)) {
+        $thumbnailUrl = \Illuminate\Support\Str::startsWith($rawThumb, ['http://', 'https://', '/storage/'])
+            ? $rawThumb
+            : \Illuminate\Support\Facades\Storage::disk('public')->url(ltrim($rawThumb, '/'));
+    }
 @endphp
 
 <div class="portal-page-wrap">
@@ -216,7 +226,7 @@
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
                         </svg>
-                        <span>Oleh <strong>{{ $post->author->name ?? 'Admin' }}</strong></span>
+                        <span>Oleh <strong>{{ $authorName }}</strong></span>
                     </span>
 
                     <span class="article-meta-item">
@@ -230,7 +240,7 @@
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
                         </svg>
-                        <span>{{ number_format($post->views ?? 0) }} kali dibaca</span>
+                        <span>{{ number_format($viewsCount) }} kali dibaca</span>
                     </span>
                 </div>
             </div>
@@ -242,16 +252,16 @@
         <div class="article-container">
             <article class="portal-card" style="transform: none;">
                 <div class="article-card-body">
-                    @if (!empty($post->thumbnail))
+                    @if (!empty($thumbnailUrl))
                         <img
-                            src="{{ $post->thumbnail }}"
+                            src="{{ $thumbnailUrl }}"
                             alt="{{ $post->title }}"
                             class="article-featured-img"
                         >
                     @endif
 
                     <div class="article-content">
-                        {!! nl2br(e($post->content)) !!}
+                        {!! $post->content !!}
                     </div>
                 </div>
 
